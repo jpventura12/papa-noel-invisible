@@ -302,7 +302,7 @@ $('addM').addEventListener('submit',async e=>{
 async function refresh(){if(busy||document.hidden||!$('form').classList.contains('hid'))return;try{apply(await call('getData'))}catch(e){}}
 const t0=Date.now();
 const hideSplash=()=>setTimeout(()=>$('splash').classList.add('out'),Math.max(0,1800-(Date.now()-t0)));
-if(ADMIN)call('checkAdmin',ADMIN).catch(()=>{ADMIN='';note('Esa clave de organizador no es correcta.');render()});
+if(ADMIN)call('checkAdmin',ADMIN).catch(e=>{ADMIN='';const m=String(e&&e.message||'').replace(/^Exception:\s*/,'');note(/permiso/i.test(m)?'Esa clave de organizador no coincide con la de Code.gs.':'No se pudo verificar la clave: '+(m||'error de conexión'));render()});
 render();
 call('getData').then(d=>{apply(d);hideSplash()}).catch(()=>{hideSplash();$('lt').textContent='No se pudo cargar';note('No pudimos cargar la lista. Recargá la página en un rato.')});
 setTimeout(()=>$('splash').classList.add('out'),12000);
