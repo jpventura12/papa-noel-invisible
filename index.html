@@ -75,7 +75,7 @@ form.f{background:var(--soft);border-radius:18px;padding:18px;display:grid;gap:1
 .w p{margin:6px 0 0;color:var(--mut);white-space:pre-wrap;overflow-wrap:anywhere}
 .meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .pill{font-size:13px;font-weight:800;border-radius:999px;padding:3px 10px;background:var(--soft);white-space:nowrap}
-.p3{background:var(--red);color:#fff}.p2{background:var(--pine);color:#fff}
+.p3{background:var(--red);color:#fff}.sav{background:transparent;border:1.5px dashed var(--line);color:var(--mut)}.p2{background:var(--pine);color:#fff}
 .meta a{color:var(--red2);font-weight:800;font-size:15px;overflow-wrap:anywhere}
 .ed{display:flex;gap:6px;margin-left:auto}
 .ed button{min-height:40px;font-size:14px;padding:0 12px}
@@ -219,6 +219,7 @@ const API='https://script.google.com/macros/s/AKfycbzZFl5J3YdUOPKZ-VZMxy-9EcG8BI
 let ADMIN=new URLSearchParams(location.search).get('admin')||'';
 const store={get(){try{return localStorage.getItem('pni_me')}catch(e){return null}},set(v){try{v?localStorage.setItem('pni_me',v):localStorage.removeItem('pni_me')}catch(e){}}};
 let members=[],wishes=[],loaded=false,me=store.get(),sel=null,editing=null,prio=2,changing=false,sure=null,busy=false;
+let base=[],pending=0,seq=0;const pAdd=new Map(),pEdit=new Map(),pDel=new Set();
 
 async function call(fn,...args){
   const r=fn==='getData'?await fetch(API+'?t='+Date.now()):await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:fn,args})});
@@ -231,7 +232,8 @@ const av=m=>`<span class="av" style="background:${col(m.id)}">${ini(m.nombre)}</
 const byId=id=>members.find(m=>m.id===id);
 const canEdit=mid=>!!mid&&(!!ADMIN||mid===me);
 function note(t){const m=$('msg');m.textContent=t||'';m.classList.toggle('hid',!t)}
-function apply(d){members=(d.members||[]).sort((a,b)=>Number(a.creado)-Number(b.creado));wishes=d.wishes||[];loaded=true;if(me&&!byId(me)){me=null;store.set(null)}render()}
+function view(){wishes=base.filter(w=>!pDel.has(w.id)).map(w=>pEdit.has(w.id)?{...w,...pEdit.get(w.id),_p:1}:w).concat([...pAdd.values()])}
+function apply(d){members=(d.members||[]).sort((a,b)=>Number(a.creado)-Number(b.creado));base=d.wishes||[];view();loaded=true;if(me&&!byId(me)){me=null;store.set(null)}render()}
 function oops(e){note((e&&e.message)?e.message.replace(/^Exception:\s*/,''):'Algo falló. Probá de nuevo.')}
 
 function render(){
@@ -256,7 +258,7 @@ function render(){
     $('lt').textContent=isMe?'Tu lista de deseos':'Lo que quiere '+s.nombre;
     $('ls').textContent=ws.length?(ws.length===1?'1 deseo':ws.length+' deseos'):'';
     list.innerHTML=ws.length?ws.map(w=>{const [pl,pc]=PR[w.prio]||PR[2];const link=/^https?:\/\//i.test(w.link||'')?`<a href="${esc(w.link)}" target="_blank" rel="noopener">Ver dónde comprarlo ↗</a>`:'';
-      return `<li class="w"><h3>${esc(w.titulo)}</h3>${w.detalle?`<p>${esc(w.detalle)}</p>`:''}<div class="meta"><span class="pill ${pc}">${pl}</span>${w.precio?`<span class="pill">${esc(w.precio)}</span>`:''}${link}${editable?`<span class="ed"><button type="button" class="ghost" data-edit="${esc(w.id)}">Editar</button><button type="button" class="del${sure===w.id?' sure':''}" data-del="${esc(w.id)}">${sure===w.id?'¿Seguro?':'Borrar'}</button></span>`:''}</div></li>`}).join('')
+      return `<li class="w"><h3>${esc(w.titulo)}</h3>${w.detalle?`<p>${esc(w.detalle)}</p>`:''}<div class="meta"><span class="pill ${pc}">${pl}</span>${w.precio?`<span class="pill">${esc(w.precio)}</span>`:''}${link}${w._p?'<span class="pill sav">Guardando…</span>':''}${editable&&!String(w.id).startsWith('tmp-')?`<span class="ed"><button type="button" class="ghost" data-edit="${esc(w.id)}">Editar</button><button type="button" class="del${sure===w.id?' sure':''}" data-del="${esc(w.id)}">${sure===w.id?'¿Seguro?':'Borrar'}</button></span>`:''}</div></li>`}).join('')
       :`<li class="empty"><b>${isMe?'Tu lista está vacía':esc(s.nombre)+' todavía no cargó nada'}</b>${editable?'Tocá “Agregar deseo” para sumar lo primero.':'Volvé a mirar en unos días.'}</li>`;
   }
 
@@ -278,9 +280,15 @@ $('addBtn').addEventListener('click',()=>openForm(null));
 $('fCancel').addEventListener('click',closeForm);
 $('form').addEventListener('submit',async e=>{
   e.preventDefault();const titulo=$('fTitle').value.trim();if(!titulo||!sel)return;
-  const btn=$('fSave');btn.disabled=true;busy=true;
-  try{apply(await call('saveWish',{id:editing||'',memberId:sel,titulo,detalle:$('fNote').value,link:$('fLink').value,precio:$('fPrice').value,prio}));note('');closeForm()}
-  catch(err){oops(err)}finally{btn.disabled=false;busy=false}
+  let link=$('fLink').value.trim();if(link&&!/^https?:\/\//i.test(link))link='https://'+link;
+  const w={id:editing||'',memberId:sel,titulo,detalle:$('fNote').value.trim(),link,precio:$('fPrice').value.trim(),prio};
+  const tmp=editing?null:'tmp-'+Date.now()+Math.random().toString(36).slice(2,6);
+  if(tmp)pAdd.set(tmp,{...w,id:tmp,prio:String(prio),creado:String(Date.now()),_p:1});else pEdit.set(editing,{...w,prio:String(prio)});
+  view();note('');closeForm();
+  pending++;seq++;
+  try{const d=await call('saveWish',w);if(tmp)pAdd.delete(tmp);else pEdit.delete(w.id);apply(d)}
+  catch(err){if(tmp)pAdd.delete(tmp);else pEdit.delete(w.id);view();render();note('No se pudo guardar “'+titulo+'”. '+(err&&err.message?err.message.replace(/^Exception:\s*/,''):'Probá de nuevo.'))}
+  finally{pending--}
 });
 
 document.addEventListener('click',async e=>{
@@ -288,8 +296,8 @@ document.addEventListener('click',async e=>{
   if(t.dataset.sel){sel=t.dataset.sel;sure=null;if(!$('form').classList.contains('hid'))closeForm();else render();return}
   if(t.dataset.edit){openForm(wishes.find(w=>w.id===t.dataset.edit));return}
   if(t.dataset.claim){me=t.dataset.claim;store.set(me);sel=me;changing=false;render();window.scrollTo({top:0,behavior:'smooth'});return}
-  if(t.dataset.del){const id=t.dataset.del;if(sure!==id){sure=id;render();return}sure=null;t.disabled=true;busy=true;
-    try{apply(await call('deleteWish',id))}catch(err){oops(err)}finally{busy=false}return}
+  if(t.dataset.del){const id=t.dataset.del;if(sure!==id){sure=id;render();return}sure=null;pDel.add(id);view();render();pending++;seq++;
+    try{const d=await call('deleteWish',id);pDel.delete(id);apply(d)}catch(err){pDel.delete(id);view();render();oops(err)}finally{pending--}return}
   if(t.dataset.rm){const id=t.dataset.rm;if(sure!=='m:'+id){sure='m:'+id;render();return}sure=null;t.disabled=true;busy=true;
     try{apply(await call('removeMember',ADMIN,id))}catch(err){oops(err)}finally{busy=false}return}
 });
@@ -299,7 +307,7 @@ $('addM').addEventListener('submit',async e=>{
   try{apply(await call('addMember',ADMIN,name));$('mName').value='';note('')}catch(err){oops(err)}finally{busy=false}
 });
 
-async function refresh(){if(busy||document.hidden||!$('form').classList.contains('hid'))return;try{apply(await call('getData'))}catch(e){}}
+async function refresh(){if(busy||pending||document.hidden||!$('form').classList.contains('hid'))return;const s=seq;try{const d=await call('getData');if(s===seq&&!pending)apply(d)}catch(e){}}
 const t0=Date.now();
 const hideSplash=()=>setTimeout(()=>$('splash').classList.add('out'),Math.max(0,1800-(Date.now()-t0)));
 if(ADMIN)call('checkAdmin',ADMIN).catch(e=>{ADMIN='';const m=String(e&&e.message||'').replace(/^Exception:\s*/,'');note(/permiso/i.test(m)?'Esa clave de organizador no coincide con la de Code.gs.':'No se pudo verificar la clave: '+(m||'error de conexión'));render()});
