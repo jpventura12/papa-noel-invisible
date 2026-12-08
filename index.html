@@ -75,7 +75,7 @@ form.f{background:var(--soft);border-radius:18px;padding:18px;display:grid;gap:1
 .w p{margin:6px 0 0;color:var(--mut);white-space:pre-wrap;overflow-wrap:anywhere}
 .meta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .pill{font-size:13px;font-weight:800;border-radius:999px;padding:3px 10px;background:var(--soft);white-space:nowrap}
-.p3{background:var(--red);color:#fff}.sav{background:transparent;border:1.5px dashed var(--line);color:var(--mut)}.p2{background:var(--pine);color:#fff}
+.p3{background:var(--red);color:#fff}.res{background:var(--pine);color:#fff}.w.taken{background:var(--soft)}.buy{min-height:40px;font-size:14px;padding:0 14px}.sep{flex:none;align-self:center;font:600 14px Fredoka,sans-serif;color:var(--mut);padding:0 4px 0 10px;border-left:2px solid var(--line)}.kidtag{font-size:12px;font-weight:800;color:var(--pine)}.sav{background:transparent;border:1.5px dashed var(--line);color:var(--mut)}.p2{background:var(--pine);color:#fff}
 .meta a{color:var(--red2);font-weight:800;font-size:15px;overflow-wrap:anywhere}
 .ed{display:flex;gap:6px;margin-left:auto}
 .ed button{min-height:40px;font-size:14px;padding:0 12px}
@@ -230,22 +230,23 @@ const col=id=>{let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;return COL
 const ini=n=>esc((n||'?').trim().split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase());
 const av=m=>`<span class="av" style="background:${col(m.id)}">${ini(m.nombre)}</span>`;
 const byId=id=>members.find(m=>m.id===id);
+const kid=m=>!!m&&m.nino==='si';
 const canEdit=mid=>!!mid;
 function note(t){const m=$('msg');m.textContent=t||'';m.classList.toggle('hid',!t)}
 function view(){wishes=base.filter(w=>!pDel.has(w.id)).map(w=>pEdit.has(w.id)?{...w,...pEdit.get(w.id),_p:1}:w).concat([...pAdd.values()])}
-function apply(d){members=(d.members||[]).sort((a,b)=>Number(a.creado)-Number(b.creado));base=d.wishes||[];view();loaded=true;if(me&&!byId(me)){me=null;store.set(null)}render()}
+function apply(d){members=(d.members||[]).sort((a,b)=>(kid(a)-kid(b))||Number(a.creado)-Number(b.creado));base=d.wishes||[];view();loaded=true;if(me&&!byId(me)){me=null;store.set(null)}render()}
 function oops(e){note((e&&e.message)?e.message.replace(/^Exception:\s*/,''):'Algo falló. Probá de nuevo.')}
 
 function render(){
   const meM=byId(me);
   $('meBox').classList.toggle('hid',!meM);
   if(meM)$('meName').textContent='Sos '+meM.nombre;
-  const showWho=loaded&&members.length&&(!meM||changing);
+  const showWho=loaded&&members.some(m=>!kid(m))&&(!meM||changing);
   $('who').classList.toggle('hid',!showWho);
-  if(showWho)$('pick').innerHTML=members.map(m=>`<button type="button" data-claim="${esc(m.id)}">${av(m)}<span>${esc(m.nombre)}</span></button>`).join('');
+  if(showWho)$('pick').innerHTML=members.filter(m=>!kid(m)||m.id===me).map(m=>`<button type="button" data-claim="${esc(m.id)}">${av(m)}<span>${esc(m.nombre)}</span></button>`).join('');
 
   if(!sel||!byId(sel))sel=meM?me:(members[0]?.id||null);
-  $('fam').innerHTML=members.map(m=>{const n=wishes.filter(w=>w.memberId===m.id).length;return `<button type="button" class="chip" data-sel="${esc(m.id)}" aria-pressed="${m.id===sel}">${av(m)}${esc(m.nombre)}${m.id===me?' (vos)':''} <small>${n}</small></button>`}).join('');
+  $('fam').innerHTML=members.map((m,i)=>{const n=wishes.filter(w=>w.memberId===m.id).length;return `${kid(m)&&!kid(members[i-1])?'<span class="sep">Los chicos</span>':''}<button type="button" class="chip" data-sel="${esc(m.id)}" aria-pressed="${m.id===sel}">${av(m)}${esc(m.nombre)}${m.id===me?' (vos)':''} <small>${n}</small></button>`}).join('');
 
   const s=byId(sel),editable=canEdit(sel),list=$('list');
   $('addBtn').classList.toggle('hid',!s||!editable||!$('form').classList.contains('hid'));
@@ -253,17 +254,21 @@ function render(){
   else if(!s){$('lt').textContent='Todavía no hay nadie';$('ls').textContent='';
     list.innerHTML=`<li class="empty"><b>${ADMIN?'Empezá sumando a la familia':'La lista está vacía'}</b>${ADMIN?'Usá el panel “Familia” de abajo.':'Cuando el organizador agregue a la familia vas a poder elegir tu nombre.'}</li>`}
   else{
-    const ws=wishes.filter(w=>w.memberId===sel).sort((a,b)=>Number(b.prio||2)-Number(a.prio||2)||Number(a.creado)-Number(b.creado));
+    const isKid=kid(s);
+    const ws=wishes.filter(w=>w.memberId===sel).sort((a,b)=>(isKid?(!!a.compra-!!b.compra):0)||Number(b.prio||2)-Number(a.prio||2)||Number(a.creado)-Number(b.creado));
     const isMe=sel===me;
     $('lt').textContent=isMe?'Tu lista de deseos':'Lo que quiere '+s.nombre;
-    $('ls').textContent=ws.length?(ws.length===1?'1 deseo':ws.length+' deseos'):'';
+    const cnt=ws.length?(ws.length===1?'1 deseo':ws.length+' deseos'):'';
+    $('ls').textContent=isKid?'Los chicos reciben regalos de todos. Tocá “Lo compro yo” en lo que vayas a regalar, así nadie lo repite.':cnt;
     list.innerHTML=ws.length?ws.map(w=>{const [pl,pc]=PR[w.prio]||PR[2];const link=/^https?:\/\//i.test(w.link||'')?`<a href="${esc(w.link)}" target="_blank" rel="noopener">Ver dónde comprarlo ↗</a>`:'';
-      return `<li class="w"><h3>${esc(w.titulo)}</h3>${w.detalle?`<p>${esc(w.detalle)}</p>`:''}<div class="meta"><span class="pill ${pc}">${pl}</span>${w.precio?`<span class="pill">${esc(w.precio)}</span>`:''}${link}${w._p?'<span class="pill sav">Guardando…</span>':''}${editable&&!String(w.id).startsWith('tmp-')?`<span class="ed"><button type="button" class="ghost" data-edit="${esc(w.id)}">Editar</button><button type="button" class="del${sure===w.id?' sure':''}" data-del="${esc(w.id)}">${sure===w.id?'¿Seguro?':'Borrar'}</button></span>`:''}</div></li>`}).join('')
+      const by=w.compra?(w.compra===me?'Lo comprás vos':'Lo compra '+(byId(w.compra)?.nombre||'alguien')):'';const tmp=String(w.id).startsWith('tmp-');
+      const rv=!isKid?'':w.compra?`<span class="pill res">${esc(by)}</span>${(w.compra===me||ADMIN)&&!w._p?`<button type="button" class="ghost buy" data-unbuy="${esc(w.id)}">Ya no lo compro</button>`:''}`:(tmp||w._p?'':`<button type="button" class="btn buy" data-buy="${esc(w.id)}">Lo compro yo</button>`);
+      return `<li class="w${isKid&&w.compra?' taken':''}"><h3>${esc(w.titulo)}</h3>${w.detalle?`<p>${esc(w.detalle)}</p>`:''}<div class="meta"><span class="pill ${pc}">${pl}</span>${w.precio?`<span class="pill">${esc(w.precio)}</span>`:''}${link}${rv}${w._p?'<span class="pill sav">Guardando…</span>':''}${editable&&!String(w.id).startsWith('tmp-')?`<span class="ed"><button type="button" class="ghost" data-edit="${esc(w.id)}">Editar</button><button type="button" class="del${sure===w.id?' sure':''}" data-del="${esc(w.id)}">${sure===w.id?'¿Seguro?':'Borrar'}</button></span>`:''}</div></li>`}).join('')
       :`<li class="empty"><b>${isMe?'Tu lista está vacía':esc(s.nombre)+' todavía no tiene deseos'}</b>${editable?(isMe?'Tocá “Agregar deseo” para sumar lo primero.':'Si sabés qué le gustaría, tocá “Agregar deseo” y cargáselo.'):'Volvé a mirar en unos días.'}</li>`;
   }
 
   $('adm').classList.toggle('hid',!ADMIN);
-  if(ADMIN)$('ml').innerHTML=members.length?members.map(m=>`<li>${av(m)}<span class="nm">${esc(m.nombre)}</span><button type="button" class="del${sure==='m:'+m.id?' sure':''}" data-rm="${esc(m.id)}">${sure==='m:'+m.id?'¿Borrar con sus deseos?':'Quitar'}</button></li>`).join(''):'<li>Todavía no agregaste a nadie. Empezá por vos.</li>';
+  if(ADMIN)$('ml').innerHTML=members.length?members.map(m=>`<li>${av(m)}<span class="nm">${esc(m.nombre)}${kid(m)?' <span class="kidtag">· chico</span>':''}</span><button type="button" class="ghost" data-kid="${esc(m.id)}" data-v="${kid(m)?'':'1'}">${kid(m)?'Pasar a grande':'Marcar como chico'}</button><button type="button" class="del${sure==='m:'+m.id?' sure':''}" data-rm="${esc(m.id)}">${sure==='m:'+m.id?'¿Borrar con sus deseos?':'Quitar'}</button></li>`).join(''):'<li>Todavía no agregaste a nadie. Empezá por vos.</li>';
 }
 
 function openForm(w){
@@ -295,9 +300,14 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;
   if(t.dataset.sel){sel=t.dataset.sel;sure=null;if(!$('form').classList.contains('hid'))closeForm();else render();return}
   if(t.dataset.edit){openForm(wishes.find(w=>w.id===t.dataset.edit));return}
-  if(t.dataset.claim){me=t.dataset.claim;store.set(me);sel=me;changing=false;render();window.scrollTo({top:0,behavior:'smooth'});return}
+  if(t.dataset.claim){me=t.dataset.claim;store.set(me);note("");sel=me;changing=false;render();window.scrollTo({top:0,behavior:'smooth'});return}
   if(t.dataset.del){const id=t.dataset.del;if(sure!==id){sure=id;render();return}sure=null;pDel.add(id);view();render();pending++;seq++;
     try{const d=await call('deleteWish',id);pDel.delete(id);apply(d)}catch(err){pDel.delete(id);view();render();oops(err)}finally{pending--}return}
+  if(t.dataset.buy||t.dataset.unbuy){const id=t.dataset.buy||t.dataset.unbuy,who=t.dataset.buy?me:'';
+    if(t.dataset.buy&&!byId(me)){changing=true;render();note('Primero tocá tu nombre en “¿Quién sos?”, así todos saben quién lo compra.');$('who').scrollIntoView({behavior:'smooth'});return}
+    pEdit.set(id,{compra:who});view();render();pending++;seq++;
+    try{const d=await call('reserveWish',id,who);pEdit.delete(id);apply(d);note('')}catch(err){pEdit.delete(id);view();render();oops(err);setTimeout(refresh,0)}finally{pending--}return}
+  if(t.dataset.kid){t.disabled=true;busy=true;try{apply(await call('setKid',ADMIN,t.dataset.kid,!!t.dataset.v))}catch(err){oops(err)}finally{busy=false}return}
   if(t.dataset.rm){const id=t.dataset.rm;if(sure!=='m:'+id){sure='m:'+id;render();return}sure=null;t.disabled=true;busy=true;
     try{apply(await call('removeMember',ADMIN,id))}catch(err){oops(err)}finally{busy=false}return}
 });
