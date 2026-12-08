@@ -230,7 +230,7 @@ const col=id=>{let h=0;for(const c of id)h=(h*31+c.charCodeAt(0))>>>0;return COL
 const ini=n=>esc((n||'?').trim().split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase());
 const av=m=>`<span class="av" style="background:${col(m.id)}">${ini(m.nombre)}</span>`;
 const byId=id=>members.find(m=>m.id===id);
-const canEdit=mid=>!!mid&&(!!ADMIN||mid===me);
+const canEdit=mid=>!!mid;
 function note(t){const m=$('msg');m.textContent=t||'';m.classList.toggle('hid',!t)}
 function view(){wishes=base.filter(w=>!pDel.has(w.id)).map(w=>pEdit.has(w.id)?{...w,...pEdit.get(w.id),_p:1}:w).concat([...pAdd.values()])}
 function apply(d){members=(d.members||[]).sort((a,b)=>Number(a.creado)-Number(b.creado));base=d.wishes||[];view();loaded=true;if(me&&!byId(me)){me=null;store.set(null)}render()}
@@ -259,7 +259,7 @@ function render(){
     $('ls').textContent=ws.length?(ws.length===1?'1 deseo':ws.length+' deseos'):'';
     list.innerHTML=ws.length?ws.map(w=>{const [pl,pc]=PR[w.prio]||PR[2];const link=/^https?:\/\//i.test(w.link||'')?`<a href="${esc(w.link)}" target="_blank" rel="noopener">Ver dónde comprarlo ↗</a>`:'';
       return `<li class="w"><h3>${esc(w.titulo)}</h3>${w.detalle?`<p>${esc(w.detalle)}</p>`:''}<div class="meta"><span class="pill ${pc}">${pl}</span>${w.precio?`<span class="pill">${esc(w.precio)}</span>`:''}${link}${w._p?'<span class="pill sav">Guardando…</span>':''}${editable&&!String(w.id).startsWith('tmp-')?`<span class="ed"><button type="button" class="ghost" data-edit="${esc(w.id)}">Editar</button><button type="button" class="del${sure===w.id?' sure':''}" data-del="${esc(w.id)}">${sure===w.id?'¿Seguro?':'Borrar'}</button></span>`:''}</div></li>`}).join('')
-      :`<li class="empty"><b>${isMe?'Tu lista está vacía':esc(s.nombre)+' todavía no cargó nada'}</b>${editable?'Tocá “Agregar deseo” para sumar lo primero.':'Volvé a mirar en unos días.'}</li>`;
+      :`<li class="empty"><b>${isMe?'Tu lista está vacía':esc(s.nombre)+' todavía no tiene deseos'}</b>${editable?(isMe?'Tocá “Agregar deseo” para sumar lo primero.':'Si sabés qué le gustaría, tocá “Agregar deseo” y cargáselo.'):'Volvé a mirar en unos días.'}</li>`;
   }
 
   $('adm').classList.toggle('hid',!ADMIN);
